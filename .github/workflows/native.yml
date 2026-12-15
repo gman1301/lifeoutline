@@ -1,0 +1,47 @@
+name: Build LifeOutline Native
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'native/**'
+      - '.github/workflows/native.yml'
+  workflow_dispatch: {}
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Build APK
+        working-directory: native
+        env:
+          LO_VERSION_CODE: ${{ github.run_number }}
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease --no-daemon --stacktrace
+          cp app/build/outputs/apk/release/app-release.apk ../LifeOutlineNative.apk
+
+      - name: Keep the APK with this build
+        uses: actions/upload-artifact@v4
+        with:
+          name: LifeOutlineNative-apk
+          path: LifeOutlineNative.apk
+
+      - name: Publish a release (easy phone download)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "native-${{ github.run_number }}" LifeOutlineNative.apk \
+            --title "LifeOutline Native build ${{ github.run_number }}" \
+            --notes "Install LifeOutlineNative.apk on your Android phone. It installs next to the first LifeOutline app and uses the same account. Built from ${{ github.sha }}." \
+            --latest=false

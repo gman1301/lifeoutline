@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+    <!-- outline tree: a parent bar and two indented child bars joined by a connector -->
+    <path android:fillColor="#F7E463" android:pathData="M34,34h26a4,4 0,0 1,0 8h-26a4,4 0,0 1,0 -8z"/>
+    <path android:fillColor="#4FC1C6" android:pathData="M37,42h4v26h6v4h-10z"/>
+    <path android:fillColor="#4FC1C6" android:pathData="M37,53h10v4h-10z"/>
+    <path android:fillColor="#EEF1FF" android:pathData="M51,51h20a4,4 0,0 1,0 8h-20a4,4 0,0 1,0 -8z"/>
+    <path android:fillColor="#EEF1FF" android:pathData="M51,66h24a4,4 0,0 1,0 8h-24a4,4 0,0 1,0 -8z"/>
+</vector>

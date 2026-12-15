@@ -5,3 +5,5 @@ www/
 .DS_Store
 android/app/release/
 !android/app/lo-debug.keystore
+
+!native/app/lo-debug.keystore

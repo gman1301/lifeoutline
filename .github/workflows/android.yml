@@ -3,6 +3,9 @@ name: Build Android app
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'native/**'
+      - '.github/workflows/native.yml'
   workflow_dispatch: {}
 
 permissions:
