@@ -1,0 +1,18 @@
+{
+  "appId": "com.zuzamedia.lifeoutline",
+  "appName": "LifeOutline",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "smallIcon": "ic_stat_lo",
+      "iconColor": "#4FC1C6"
+    },
+    "SystemBars": {
+      "style": "DARK"
+    }
+  },
+  "backgroundColor": "#0b1433"
+}

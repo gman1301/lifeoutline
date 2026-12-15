@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="LoWidgetRow">
+        <item name="android:layout_width">match_parent</item>
+        <item name="android:layout_height">wrap_content</item>
+        <item name="android:paddingTop">6dp</item>
+        <item name="android:textColor">#EEF1FF</item>
+        <item name="android:textSize">14sp</item>
+        <item name="android:maxLines">1</item>
+        <item name="android:ellipsize">end</item>
+    </style>
+    <color name="lo_navy">#0B1433</color>
+    <string name="widget_description">Your top next actions, with a button to add a task.</string>
+    <string name="shortcut_add_short">Add task</string>
+    <string name="shortcut_add_long">Add a task to the Inbox</string>
+</resources>

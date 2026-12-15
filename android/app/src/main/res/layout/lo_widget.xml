@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/w_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical"
+    android:padding="12dp"
+    android:background="@drawable/widget_bg">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:gravity="center_vertical">
+        <TextView
+            android:id="@+id/w_header"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="To-Do"
+            android:textColor="#F7E463"
+            android:textSize="15sp"
+            android:textStyle="bold"
+            android:maxLines="1"
+            android:ellipsize="end" />
+        <TextView
+            android:id="@+id/w_add"
+            android:layout_width="40dp"
+            android:layout_height="40dp"
+            android:gravity="center"
+            android:text="+"
+            android:textColor="#0B1433"
+            android:textSize="24sp"
+            android:textStyle="bold"
+            android:background="@drawable/widget_add_bg"
+            android:contentDescription="Add a task to the Inbox" />
+    </LinearLayout>
+
+    <TextView android:id="@+id/w_item1" style="@style/LoWidgetRow" />
+    <TextView android:id="@+id/w_item2" style="@style/LoWidgetRow" />
+    <TextView android:id="@+id/w_item3" style="@style/LoWidgetRow" />
+    <TextView android:id="@+id/w_item4" style="@style/LoWidgetRow" />
+    <TextView android:id="@+id/w_item5" style="@style/LoWidgetRow" />
+    <TextView
+        android:id="@+id/w_empty"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:paddingTop="10dp"
+        android:text="Open LifeOutline to load your To-Do list."
+        android:textColor="#A5B0DC"
+        android:textSize="13sp" />
+</LinearLayout>
