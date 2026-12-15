@@ -22,6 +22,11 @@ the same key, so a new APK installs as an update and keeps your data.
 - **Share to Inbox** — share text or a link from any app and pick *LifeOutline* to add it to your Inbox.
 - **Quick add** — long-press the app icon › *Add task*.
 
+## Database
+Tasks are stored in the `lo_items` table of the **Q4 Habits** Supabase project (`agbvbzsdjwiiekzpovfb`).
+Row-level security limits every row to the signed-in user who owns it. The project's sign-in accounts
+are shared with Q4 Habits; LifeOutline's data stays in its own table.
+
 ## How it's built
 - `src/app.html` — the LifeOutline app (one page).
 - `src/backend.js` — sign-in, sync with Supabase (table `lo_items`, protected by row-level
