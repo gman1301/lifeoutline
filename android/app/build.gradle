@@ -7,7 +7,7 @@ android {
         applicationId "com.zuzamedia.lifeoutline"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode (System.getenv("LO_VERSION_CODE") ?: "1").toInteger()
+        versionCode Integer.parseInt(System.getenv("LO_VERSION_CODE") ?: "1")
         versionName "1.0." + (System.getenv("LO_VERSION_CODE") ?: "1")
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
@@ -17,6 +17,14 @@ android {
         }
     }
     signingConfigs {
+        // Fixed debug key kept in the repo (debug keys are not secret) so each debug build
+        // installs as an update over the last one instead of needing an uninstall.
+        debug {
+            storeFile file("lo-debug.keystore")
+            storePassword "android"
+            keyAlias "androiddebugkey"
+            keyPassword "android"
+        }
         lifeoutline {
             // The signing key is supplied by the build workflow (GitHub secret), so every build
             // is signed with the same key and installs as an update over the previous one.

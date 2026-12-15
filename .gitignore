@@ -4,3 +4,4 @@ www/
 *.jks
 .DS_Store
 android/app/release/
+!android/app/lo-debug.keystore
