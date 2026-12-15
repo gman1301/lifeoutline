@@ -53,6 +53,18 @@
       if (/signups? not allowed|disabled/i.test(m)) return 'New accounts are turned off for this app. Use the email you already sign in with.';
       return 'Something went wrong: ' + m;
     }
+    function finish(r) {
+      if (r.error || !r.data || !r.data.session) { say(friendly(r.error || { message: 'invalid' })); return false; }
+      wrap.remove(); start(r.data.session); return true;
+    }
+    // A pasted sign-in link: take the one-time token out of it and sign in here.
+    function fromLink(text) {
+      var m = String(text).match(/[?&#](?:token|token_hash)=([A-Za-z0-9_-]{20,})/);
+      if (!m) return null;
+      var t = (String(text).match(/[?&#]type=([a-z_]+)/) || [])[1] || 'magiclink';
+      if (['magiclink', 'signup', 'invite', 'recovery', 'email', 'email_change'].indexOf(t) < 0) t = 'magiclink';
+      return { token_hash: m[1], type: t };
+    }
     function draw() {
       f.innerHTML = '';
       var h = el('h1'); h.append('Life'); h.append(el('span', {}, 'Outline'));
@@ -64,7 +76,9 @@
         var l1 = el('label', {}, 'Email'); l1.append(em);
         var row = el('div', { class: 'row' }); var go = el('button', { type: 'submit', class: 'pri' }, 'Email me a code'); row.append(go);
         var alt = el('button', { type: 'button', class: 'lnk' }, 'Use a password instead');
-        f.append(l1, row, msg, alt); em.focus();
+        var q4 = el('button', { type: 'button', class: 'lnk' }, 'Use a linking code from Q4 Habits');
+        f.append(l1, row, msg, q4, alt); em.focus();
+        q4.onclick = function () { st.step = 'pair'; draw(); };
         alt.onclick = function () { st.step = 'password'; st.email = em.value.trim(); draw(); };
         f.onsubmit = function (e) {
           e.preventDefault(); var v = em.value.trim().toLowerCase();
@@ -77,15 +91,15 @@
           }).catch(function () { go.disabled = false; say('Couldn’t reach the server. Check your connection and try again.'); });
         };
       } else if (st.step === 'code') {
-        var p = el('p'); p.append('We sent a sign-in code to '); p.append(el('b', {}, st.email)); p.append('. Enter it below. It can take a minute to arrive — check spam too.');
-        var code = el('input', { class: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '10', 'aria-label': 'Sign-in code', placeholder: '••••••' });
+        var p = el('p'); p.append('We emailed '); p.append(el('b', {}, st.email)); p.append('. If the email shows a code, type it below. If it only has a sign-in link, don’t tap it — press and hold the link, choose Copy link, and paste it here.');
+        var code = el('input', { class: 'code', autocomplete: 'one-time-code', 'aria-label': 'Sign-in code or link', placeholder: 'Code or link' });
         var row2 = el('div', { class: 'row' }); var ok = el('button', { type: 'submit', class: 'pri' }, 'Sign in'); row2.append(ok);
         var links = el('div', { class: 'row' });
         var resend = el('button', { type: 'button', class: 'lnk' }, 'Send a new code');
         var other = el('button', { type: 'button', class: 'lnk' }, 'Use a different email');
         links.append(resend, other);
         f.append(p, code, row2, msg, links); code.focus();
-        code.oninput = function () { code.value = code.value.replace(/\D/g, ''); };
+        code.oninput = function () { code.classList.toggle('code', !/[^\d\s]/.test(code.value)); };
         other.onclick = function () { st.step = 'email'; draw(); };
         resend.onclick = function () {
           if (Date.now() - (st.sentAt || 0) < 60000) { say('Please wait a minute before asking for another code.'); return; }
@@ -95,14 +109,30 @@
           }).catch(function () { resend.disabled = false; say('Couldn’t reach the server.'); });
         };
         f.onsubmit = function (e) {
-          e.preventDefault(); var t = code.value.trim();
-          if (t.length < 6) { say('Enter the code from the email.'); return; }
+          e.preventDefault(); var raw = code.value.trim(), link = fromLink(raw), t = raw.replace(/\D/g, '');
+          if (!link && t.length < 6) { say(/https?:/i.test(raw) ? 'That link doesn’t look like a sign-in link. Copy the link from the newest email.' : 'Enter the code, or paste the sign-in link from the email.'); return; }
           ok.disabled = true; say('Checking…');
-          sb.auth.verifyOtp({ email: st.email, token: t, type: 'email' }).then(function (r) {
-            ok.disabled = false;
-            if (r.error || !r.data || !r.data.session) { say(friendly(r.error || { message: 'invalid' })); return; }
-            wrap.remove(); start(r.data.session);
+          (link ? sb.auth.verifyOtp(link) : sb.auth.verifyOtp({ email: st.email, token: t, type: 'email' })).then(function (r) {
+            ok.disabled = false; finish(r);
           }).catch(function () { ok.disabled = false; say('Couldn’t reach the server. Check your connection and try again.'); });
+        };
+      } else if (st.step === 'pair') {
+        f.append(el('p', {}, 'Already signed in to Q4 Habits on another device? There, open Settings › Online storage › Link a phone or computer, and type the 10-character code shown.'));
+        var pc = el('input', { class: 'code', autocapitalize: 'characters', autocomplete: 'off', maxlength: '14', 'aria-label': 'Linking code', placeholder: 'ABCDE12345' });
+        var row4 = el('div', { class: 'row' }); var bp = el('button', { type: 'submit', class: 'pri' }, 'Link this device'); row4.append(bp);
+        var back2 = el('button', { type: 'button', class: 'lnk' }, 'Back to email sign-in');
+        f.append(pc, row4, msg, back2); pc.focus();
+        back2.onclick = function () { st.step = 'email'; draw(); };
+        f.onsubmit = function (e) {
+          e.preventDefault(); var c = pc.value.toUpperCase().replace(/[^A-Z0-9]/g, '');
+          if (c.length !== 10) { say('A linking code has 10 letters and numbers.'); return; }
+          bp.disabled = true; say('Linking…');
+          fetch(CFG.url + '/functions/v1/q4-pair', { method: 'POST', cache: 'no-store', headers: { 'content-type': 'application/json', apikey: CFG.key }, body: JSON.stringify({ code: c }) })
+            .then(function (r) { return r.json().catch(function () { return {}; }); })
+            .then(function (j) {
+              if (!j || !j.ok || !j.token_hash) { bp.disabled = false; say(j && j.error === 'invalid' ? 'That code has expired or was already used. Make a new one in Q4 Habits.' : 'Couldn’t link this device. Try again.'); return; }
+              return sb.auth.verifyOtp({ token_hash: j.token_hash, type: 'magiclink' }).then(function (r) { bp.disabled = false; finish(r); });
+            }).catch(function () { bp.disabled = false; say('Couldn’t reach the server. Check your connection and try again.'); });
         };
       } else {
         f.append(el('p', {}, 'Sign in with your email and password.'));
