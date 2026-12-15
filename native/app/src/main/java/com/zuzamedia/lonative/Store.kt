@@ -215,7 +215,7 @@ object Store {
 
     /** Q4 Habits linking code. */
     suspend fun pairCode(input: String) {
-        val c = input.trim().replace(" ", "").uppercase()
+        val c = input.uppercase().filter { it in 'A'..'Z' || it in '0'..'9' }
         val hash = withContext(Dispatchers.IO) {
             val body = JSONObject().put("code", c).toString().toRequestBody(JSON_T)
             val (code, txt) = exec(reqBuilder("/functions/v1/q4-pair", false).post(body).build())

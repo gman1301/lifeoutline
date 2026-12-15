@@ -239,8 +239,8 @@ fun SignInScreen() {
                 }
                 else -> {
                     Text("Already signed in to Q4 Habits on another device? There, open Settings › Online storage › Link a phone or computer, and type the 10-character code shown.", color = Lo.muted, fontSize = 14.sp)
-                    OutlinedTextField(code, { code = it.uppercase() }, label = { Text("Linking code") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Button(enabled = !busy && code.replace(" ", "").length == 10, onClick = { run { Store.pairCode(code) } }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Checking…" else "Link this phone") }
+                    OutlinedTextField(code, { code = it.uppercase() }, label = { Text("Linking code") }, placeholder = { Text("ABCDE-FGHJK") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Button(enabled = !busy && code.filter { it.isLetterOrDigit() }.length == 10, onClick = { run { Store.pairCode(code) } }, modifier = Modifier.fillMaxWidth()) { Text(if (busy) "Checking…" else "Link this phone") }
                     TextButton(onClick = { step = "email"; msg = "" }) { Text("Use an email code instead") }
                 }
             }
