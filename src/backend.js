@@ -30,49 +30,100 @@
   function el(tag, attrs, text) { var e = document.createElement(tag); for (var k in (attrs || {})) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = text; return e; }
 
   function showAuth() {
-    var css = el('style', {}, '#lo-auth{position:fixed;inset:0;z-index:100;background:#0b1433;display:grid;place-items:center;padding:20px;font:16px/1.5 "Red Hat Text",system-ui,sans-serif;color:#eef1ff}' +
+    var css = el('style', {}, '#lo-auth{position:fixed;inset:0;z-index:100;background:#0b1433;display:grid;place-items:center;padding:20px;font:16px/1.5 "Red Hat Text",system-ui,sans-serif;color:#eef1ff;overflow:auto}' +
       '#lo-auth form{width:min(400px,100%);background:#111c44;border:1px solid #26367a;border-radius:16px;padding:24px;display:grid;gap:12px}' +
       '#lo-auth h1{font:800 32px/1.05 "Red Hat Display",system-ui,sans-serif;margin:0}#lo-auth h1 span{color:#f7e463}' +
-      '#lo-auth p{margin:0;color:#a5b0dc;font-size:14px}#lo-auth label{display:grid;gap:4px;font-size:14px;color:#a5b0dc}' +
+      '#lo-auth p{margin:0;color:#a5b0dc;font-size:14px}#lo-auth p b{color:#eef1ff}#lo-auth label{display:grid;gap:4px;font-size:14px;color:#a5b0dc}' +
       '#lo-auth input{background:#18255a;border:1px solid #26367a;border-radius:8px;padding:11px 12px;font:inherit;font-size:16px;color:#eef1ff}' +
+      '#lo-auth input.code{font:700 26px/1.2 ui-monospace,monospace;letter-spacing:.3em;text-align:center}' +
       '#lo-auth input:focus{outline:2px solid #f7e463;outline-offset:1px}' +
       '#lo-auth .row{display:flex;gap:8px;flex-wrap:wrap}#lo-auth button{flex:1;min-height:46px;border-radius:8px;font:700 16px "Red Hat Text",system-ui,sans-serif;cursor:pointer}' +
       '#lo-auth .pri{background:#3b4fd8;border:1px solid #3b4fd8;color:#fff}#lo-auth .sec{background:transparent;border:1px solid #26367a;color:#eef1ff}' +
-      '#lo-auth .msg{min-height:1.5em;color:#f7e463;font-size:14px}');
+      '#lo-auth .lnk{flex:none;min-height:36px;background:none;border:0;color:#4fc1c6;font-weight:500;text-decoration:underline;padding:0 2px}' +
+      '#lo-auth button:disabled{opacity:.6;cursor:default}#lo-auth .msg{min-height:1.5em;color:#f7e463;font-size:14px}');
     var wrap = el('div', { id: 'lo-auth', role: 'dialog', 'aria-label': 'Sign in to LifeOutline' });
-    var f = el('form');
-    var h = el('h1'); h.append('Life'); h.append(el('span', {}, 'Outline'));
-    var em = el('input', { type: 'email', autocomplete: 'email', required: '', 'aria-label': 'Email' });
-    var pw = el('input', { type: 'password', autocomplete: 'current-password', required: '', minlength: '6', 'aria-label': 'Password' });
-    var l1 = el('label', {}, 'Email'); l1.append(em);
-    var l2 = el('label', {}, 'Password'); l2.append(pw);
-    var row = el('div', { class: 'row' });
-    var bIn = el('button', { type: 'submit', class: 'pri' }, 'Sign in');
-    var bUp = el('button', { type: 'button', class: 'sec' }, 'Create account');
-    row.append(bIn, bUp);
-    var msg = el('div', { class: 'msg', role: 'status' });
-    f.append(h, el('p', {}, 'Sign in to sync your outline between your phone and the web.'), l1, l2, row, msg);
-    wrap.append(css, f); document.body.append(wrap);
-    em.focus();
-    function busy(b) { bIn.disabled = bUp.disabled = b; }
-    f.addEventListener('submit', function (e) {
-      e.preventDefault(); busy(true); msg.textContent = 'Signing in…';
-      sb.auth.signInWithPassword({ email: em.value.trim(), password: pw.value }).then(function (r) {
-        busy(false);
-        if (r.error) { msg.textContent = /confirm/i.test(r.error.message) ? 'Please confirm your email first — check your inbox for the link, then sign in.' : 'Couldn’t sign in: ' + r.error.message; return; }
-        wrap.remove(); start(r.data.session);
-      }).catch(function () { busy(false); msg.textContent = 'Couldn’t reach the server. Check your connection and try again.'; });
-    });
-    bUp.addEventListener('click', function () {
-      if (!em.value.trim() || pw.value.length < 6) { msg.textContent = 'Enter your email and a password of at least 6 characters.'; return; }
-      busy(true); msg.textContent = 'Creating your account…';
-      sb.auth.signUp({ email: em.value.trim(), password: pw.value }).then(function (r) {
-        busy(false);
-        if (r.error) { msg.textContent = 'Couldn’t create the account: ' + r.error.message; return; }
-        if (r.data.session) { wrap.remove(); start(r.data.session); }
-        else msg.textContent = 'Account created. Check your email for a confirmation link, then come back and sign in.';
-      }).catch(function () { busy(false); msg.textContent = 'Couldn’t reach the server. Check your connection and try again.'; });
-    });
+    var f = el('form'); wrap.append(css, f); document.body.append(wrap);
+    var st = { step: 'email', email: (LS.get('lo.lastUser', null) || {}).email || '' };
+    var msg;
+    function say(t) { msg.textContent = t || ''; }
+    function friendly(err) {
+      var m = String((err && (err.message || err.msg)) || '');
+      if ((err && err.status === 429) || /rate|seconds|too many/i.test(m)) return 'Too many sign-in emails in a short time. Wait a minute, then try again.';
+      if (/expired|invalid|token/i.test(m)) return 'That code didn’t work — it may have expired. Check the newest email, or send a new code.';
+      if (/signups? not allowed|disabled/i.test(m)) return 'New accounts are turned off for this app. Use the email you already sign in with.';
+      return 'Something went wrong: ' + m;
+    }
+    function draw() {
+      f.innerHTML = '';
+      var h = el('h1'); h.append('Life'); h.append(el('span', {}, 'Outline'));
+      f.append(h);
+      msg = el('div', { class: 'msg', role: 'status' });
+      if (st.step === 'email') {
+        f.append(el('p', {}, 'Sign in with your email. We’ll send you a code — no password needed.'));
+        var em = el('input', { type: 'email', autocomplete: 'email', required: '', 'aria-label': 'Email', value: st.email });
+        var l1 = el('label', {}, 'Email'); l1.append(em);
+        var row = el('div', { class: 'row' }); var go = el('button', { type: 'submit', class: 'pri' }, 'Email me a code'); row.append(go);
+        var alt = el('button', { type: 'button', class: 'lnk' }, 'Use a password instead');
+        f.append(l1, row, msg, alt); em.focus();
+        alt.onclick = function () { st.step = 'password'; st.email = em.value.trim(); draw(); };
+        f.onsubmit = function (e) {
+          e.preventDefault(); var v = em.value.trim().toLowerCase();
+          if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v)) { say('Enter your email address.'); return; }
+          go.disabled = true; say('Sending your code…');
+          sb.auth.signInWithOtp({ email: v, options: { shouldCreateUser: true } }).then(function (r) {
+            go.disabled = false;
+            if (r.error) { say(friendly(r.error)); return; }
+            st.email = v; st.step = 'code'; st.sentAt = Date.now(); draw();
+          }).catch(function () { go.disabled = false; say('Couldn’t reach the server. Check your connection and try again.'); });
+        };
+      } else if (st.step === 'code') {
+        var p = el('p'); p.append('We sent a sign-in code to '); p.append(el('b', {}, st.email)); p.append('. Enter it below. It can take a minute to arrive — check spam too.');
+        var code = el('input', { class: 'code', inputmode: 'numeric', autocomplete: 'one-time-code', maxlength: '10', 'aria-label': 'Sign-in code', placeholder: '••••••' });
+        var row2 = el('div', { class: 'row' }); var ok = el('button', { type: 'submit', class: 'pri' }, 'Sign in'); row2.append(ok);
+        var links = el('div', { class: 'row' });
+        var resend = el('button', { type: 'button', class: 'lnk' }, 'Send a new code');
+        var other = el('button', { type: 'button', class: 'lnk' }, 'Use a different email');
+        links.append(resend, other);
+        f.append(p, code, row2, msg, links); code.focus();
+        code.oninput = function () { code.value = code.value.replace(/\D/g, ''); };
+        other.onclick = function () { st.step = 'email'; draw(); };
+        resend.onclick = function () {
+          if (Date.now() - (st.sentAt || 0) < 60000) { say('Please wait a minute before asking for another code.'); return; }
+          resend.disabled = true; say('Sending a new code…');
+          sb.auth.signInWithOtp({ email: st.email, options: { shouldCreateUser: true } }).then(function (r) {
+            resend.disabled = false; if (r.error) { say(friendly(r.error)); return; } st.sentAt = Date.now(); say('New code sent.');
+          }).catch(function () { resend.disabled = false; say('Couldn’t reach the server.'); });
+        };
+        f.onsubmit = function (e) {
+          e.preventDefault(); var t = code.value.trim();
+          if (t.length < 6) { say('Enter the code from the email.'); return; }
+          ok.disabled = true; say('Checking…');
+          sb.auth.verifyOtp({ email: st.email, token: t, type: 'email' }).then(function (r) {
+            ok.disabled = false;
+            if (r.error || !r.data || !r.data.session) { say(friendly(r.error || { message: 'invalid' })); return; }
+            wrap.remove(); start(r.data.session);
+          }).catch(function () { ok.disabled = false; say('Couldn’t reach the server. Check your connection and try again.'); });
+        };
+      } else {
+        f.append(el('p', {}, 'Sign in with your email and password.'));
+        var em2 = el('input', { type: 'email', autocomplete: 'email', required: '', 'aria-label': 'Email', value: st.email });
+        var pw = el('input', { type: 'password', autocomplete: 'current-password', required: '', 'aria-label': 'Password' });
+        var a1 = el('label', {}, 'Email'); a1.append(em2); var a2 = el('label', {}, 'Password'); a2.append(pw);
+        var row3 = el('div', { class: 'row' }); var bIn = el('button', { type: 'submit', class: 'pri' }, 'Sign in'); row3.append(bIn);
+        var back = el('button', { type: 'button', class: 'lnk' }, 'Email me a code instead');
+        f.append(a1, a2, row3, msg, back); (st.email ? pw : em2).focus();
+        back.onclick = function () { st.step = 'email'; st.email = em2.value.trim(); draw(); };
+        f.onsubmit = function (e) {
+          e.preventDefault(); bIn.disabled = true; say('Signing in…');
+          sb.auth.signInWithPassword({ email: em2.value.trim(), password: pw.value }).then(function (r) {
+            bIn.disabled = false;
+            if (r.error) { say('Couldn’t sign in: ' + r.error.message); return; }
+            wrap.remove(); start(r.data.session);
+          }).catch(function () { bIn.disabled = false; say('Couldn’t reach the server. Check your connection and try again.'); });
+        };
+      }
+    }
+    draw();
   }
 
   function start(session) {
