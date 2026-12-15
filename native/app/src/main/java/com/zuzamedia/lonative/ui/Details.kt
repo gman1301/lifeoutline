@@ -141,10 +141,11 @@ fun TaskDetails(m: Model, id: String, onClose: () -> Unit, onOpen: (String) -> U
 
             Sec("Basics", open) {
                 OutlinedTextField(note, { note = it }, label = { Text("Notes (Markdown)") }, modifier = Modifier.fillMaxWidth().heightIn(min = 100.dp))
-                Toggle("Folder (just for organizing)", t.b("folder")) { v -> save { it.put("folder", v) } }
+                Toggle("Folder (just for organizing)", t.b("folder")) { v -> save { it.put("folder", v); if (v) { it.put("done", false); it.put("doneAt", ""); it.put("project", false) } } }
                 Toggle("Project", t.b("project")) { v -> save { it.put("project", v) } }
                 Toggle("Do subtasks in order", t.b("seq")) { v -> save { it.put("seq", v) } }
                 Toggle("Someday (keep out of To-Do)", t.b("hold")) { v -> save { it.put("hold", v) } }
+                Pick("Goal for", linkedMapOf("" to "Not a goal") + com.zuzamedia.lonative.PERIODS, t.s("goal")) { k -> save { it.put("goal", k).put("goalAt", if (k.isEmpty()) "" else today()) } }
                 Weight("Importance", t.i("imp", 100)) { v -> save { it.put("imp", v) } }
                 Weight("Urgency", t.i("urg", 100)) { v -> save { it.put("urg", v) } }
                 if (c != null) Text("Effective: importance ${c.imp.toInt()} · urgency ${c.urg.toInt()} · score ${m.score(c, t)}", color = Lo.muted, fontSize = 12.sp)
@@ -189,6 +190,13 @@ fun TaskDetails(m: Model, id: String, onClose: () -> Unit, onOpen: (String) -> U
                     if (t.s("ru") == "m" && !t.b("rafter")) Toggle("Same weekday of the month (e.g. 2nd Tuesday)", t.s("rmon") == "nth") { v -> save { it.put("rmon", if (v) "nth" else "date") } }
                     Text(repeatText(t) + if (t.s("due").isEmpty() && t.s("start").isEmpty()) " — set a due date so it knows where to start" else "", color = Lo.muted, fontSize = 12.sp)
                 }
+            }
+
+            Sec("Review & estimate", open) {
+                NumberRow("Review every (days)", t.i("review")) { v -> save { it.put("review", minOf(v, 999)) } }
+                if (t.i("review") > 0) Text(if (t.s("reviewed").isNotEmpty()) "Last reviewed " + prettyDate(t.s("reviewed")) + " · next " + prettyDate(com.zuzamedia.lonative.nextReview(t)) else "Not reviewed yet — it shows in Review now", color = Lo.muted, fontSize = 12.sp)
+                if (com.zuzamedia.lonative.reviewDue(t)) OutlinedButton(onClick = { save { it.put("reviewed", today()) } }) { Text("Mark reviewed") }
+                NumberRow("Estimate (minutes)", t.i("est")) { v -> save { it.put("est", v) } }
             }
 
             Sec("Contexts & tags", open) {

@@ -26,9 +26,9 @@ import androidx.compose.material.icons.filled.AccountTree
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Inbox
-import androidx.compose.material.icons.filled.Label
+import androidx.compose.material.icons.filled.CalendarMonth
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
@@ -73,7 +73,7 @@ import kotlinx.coroutines.launch
 
 enum class Tab(val label: String, val icon: ImageVector) {
     Inbox("Inbox", Icons.Filled.Inbox), Todo("To-Do", Icons.Filled.CheckCircle), Outline("Outline", Icons.Filled.AccountTree),
-    Contexts("Contexts", Icons.Filled.Label), Settings("Settings", Icons.Filled.Settings)
+    Calendar("Calendar", Icons.Filled.CalendarMonth), More("More", Icons.Filled.Menu)
 }
 
 @Composable
@@ -88,6 +88,8 @@ fun MainShell() {
     var tab by rememberSaveable { mutableStateOf(Tab.Todo) }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var capture by remember { mutableStateOf<String?>(null) }   // null = closed, else prefilled text
+    var sub by rememberSaveable { mutableStateOf<More?>(null) }     // a screen opened from More
+    var viewId by rememberSaveable { mutableStateOf<String?>(null) }
     val rev by Store.rev
     val syncing by Store.syncing
     val err by Store.lastError
@@ -112,10 +114,17 @@ fun MainShell() {
         return
     } else if (oid != null) openId = null
 
+    if (viewId != null) BackHandler { viewId = null } else if (sub != null) BackHandler { sub = null } else if (tab != Tab.Todo) BackHandler { tab = Tab.Todo }
+    fun go(k: String) { viewId = null; when (k) {
+        "todo" -> { sub = null; tab = Tab.Todo }; "calendar" -> { sub = null; tab = Tab.Calendar }
+        "projects" -> { tab = Tab.More; sub = More.Projects }; "review" -> { tab = Tab.More; sub = More.Review }; "goals" -> { tab = Tab.More; sub = More.Goals }
+    } }
+    val showBar = !(tab == Tab.More && (sub != null || viewId != null))
+
     Scaffold(
         containerColor = Lo.navy,
         topBar = {
-            TopAppBar(
+            if (showBar) TopAppBar(
                 title = { Text(tab.label, fontWeight = FontWeight.SemiBold) },
                 actions = {
                     if (syncing) CircularProgressIndicator(Modifier.size(20.dp).padding(end = 4.dp), strokeWidth = 2.dp, color = Lo.teal)
@@ -128,7 +137,7 @@ fun MainShell() {
             NavigationBar(containerColor = Lo.panel) {
                 Tab.entries.forEach { t ->
                     NavigationBarItem(
-                        selected = tab == t, onClick = { tab = t },
+                        selected = tab == t, onClick = { if (tab == t && t == Tab.More) { sub = null; viewId = null }; tab = t },
                         icon = { Icon(t.icon, t.label) }, label = { Text(t.label, fontSize = 11.sp) },
                         colors = NavigationBarItemDefaults.colors(selectedIconColor = Lo.text, selectedTextColor = Lo.text, indicatorColor = Lo.blue, unselectedIconColor = Lo.muted, unselectedTextColor = Lo.muted)
                     )
@@ -136,7 +145,7 @@ fun MainShell() {
             }
         },
         floatingActionButton = {
-            if (tab != Tab.Settings && tab != Tab.Contexts)
+            if (tab != Tab.More || sub == More.Projects || sub == More.Dashboard)
                 FloatingActionButton(onClick = { capture = "" }, containerColor = Lo.blue, contentColor = Lo.text) { Icon(Icons.Filled.Add, "Quick add") }
         },
         snackbarHost = { SnackbarHost(snack) }
@@ -147,8 +156,21 @@ fun MainShell() {
                 Tab.Inbox -> InboxScreen(model, onOpen = { openId = it })
                 Tab.Todo -> TodoScreen(model, onOpen = { openId = it })
                 Tab.Outline -> OutlineScreen(model, onOpen = { openId = it })
-                Tab.Contexts -> ContextsScreen(model)
-                Tab.Settings -> SettingsScreen()
+                Tab.Calendar -> CalendarScreen(model, onOpen = { openId = it })
+                Tab.More -> {
+                    val vid = viewId
+                    if (vid != null) ViewResult(model, vid, onBack = { viewId = null }, onOpen = { openId = it })
+                    else when (sub) {
+                        null -> MoreScreen(model) { sub = it }
+                        More.Dashboard -> DashboardScreen(model, onBack = { sub = null }, onOpen = { openId = it }, onView = { viewId = it }, onGo = { go(it) })
+                        More.Projects -> ProjectsScreen(model, onBack = { sub = null }, onOpen = { openId = it })
+                        More.Goals -> GoalsScreen(model, onBack = { sub = null }, onOpen = { openId = it })
+                        More.Views -> ViewsScreen(model, onBack = { sub = null }, onPick = { viewId = it })
+                        More.Review -> ReviewScreen(model, onBack = { sub = null }, onOpen = { openId = it })
+                        More.Contexts -> Column { SubHeader("Contexts", { sub = null }); ContextsScreen(model) }
+                        More.Settings -> Column { SubHeader("Settings", { sub = null }); SettingsScreen() }
+                    }
+                }
             }
         }
     }

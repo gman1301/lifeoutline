@@ -28,6 +28,7 @@ object Cfg {
     const val C_TASKS = ""
     const val C_CTX = "lists/contexts"
     const val C_SET = "lists/settings"
+    const val C_VIEW = "lists/views"
 }
 
 class AuthError(msg: String) : Exception(msg)
@@ -51,6 +52,7 @@ object Store {
 
     var tasks: MutableMap<String, JSONObject> = HashMap(); private set
     var ctxs: MutableMap<String, JSONObject> = HashMap(); private set
+    var views: MutableMap<String, JSONObject> = HashMap(); private set
     var cfg: JSONObject = JSONObject(); private set
     private var outbox: MutableList<JSONObject> = java.util.concurrent.CopyOnWriteArrayList()  // {coll,id,data|null}
 
@@ -72,9 +74,10 @@ object Store {
     private fun writeJson(name: String, o: Any) { try { val f = File(dir(), "$name.tmp"); f.writeText(o.toString()); f.renameTo(File(dir(), name)) } catch (_: Exception) { } }
 
     private fun loadLocal() {
-        tasks = HashMap(); ctxs = HashMap()
+        tasks = HashMap(); ctxs = HashMap(); views = HashMap()
         readJson("tasks.json")?.let { o -> o.keys().forEach { k -> o.optJSONObject(k)?.let { tasks[k] = it } } }
         readJson("contexts.json")?.let { o -> o.keys().forEach { k -> o.optJSONObject(k)?.let { ctxs[k] = it } } }
+        readJson("views.json")?.let { o -> o.keys().forEach { k -> o.optJSONObject(k)?.let { views[k] = it } } }
         cfg = readJson("cfg.json") ?: JSONObject()
         outbox = java.util.concurrent.CopyOnWriteArrayList()
         try { File(dir(), "outbox.json").takeIf { it.exists() }?.readText()?.let { val a = JSONArray(it); for (i in 0 until a.length()) outbox.add(a.getJSONObject(i)) } } catch (_: Exception) { }
@@ -85,6 +88,7 @@ object Store {
         writeJson("tasks.json", JSONObject(tasks as Map<*, *>))
         writeJson("contexts.json", JSONObject(ctxs as Map<*, *>))
         writeJson("cfg.json", cfg)
+        writeJson("views.json", JSONObject(views as Map<*, *>))
         writeJson("outbox.json", JSONArray(outbox))
     }
 
@@ -112,6 +116,8 @@ object Store {
         for (t in hit) { val n = t.copy().setList("ctx", t.list("ctx") - id); tasks[n.s("id")] = n; queue(Cfg.C_TASKS, n.s("id"), n) }
         changed()
     }
+    fun putView(v: JSONObject) { val x = normView(v); views[x.s("id")] = x; queue(Cfg.C_VIEW, x.s("id"), x); changed() }
+    fun deleteView(id: String) { views.remove(id); queue(Cfg.C_VIEW, id, null); changed() }
     fun putCfg(c: JSONObject) { cfg = c.copy(); queue(Cfg.C_SET, "cfg", cfg); changed() }
 
     fun pendingCount() = outbox.size
@@ -125,8 +131,21 @@ object Store {
         putTask(ib); return ib
     }
 
+    /** The "Goals" folder new goals go into, made if missing (same as the web app). */
+    fun goalsRoot(): String {
+        val m = model()
+        m.kidsOf(null).firstOrNull { it.s("title") == "Goals" && !it.b("done") }?.let { return it.s("id") }
+        val g = newTask("Goals", null, m.ordEnd(null)).put("folder", true).put("note", "Goals you set for the week, month, quarter and year. Break each one down into steps.")
+        putTask(g); return g.s("id")
+    }
+
+    fun addGoal(title: String, period: String) {
+        val p = goalsRoot()
+        putTask(newTask(title.trim(), p, model().ordEnd(p)).put("goal", period).put("goalAt", today()))
+    }
+
     /** Quick capture: "Call Sam @phone #work !" → Inbox task with context, tag and star. */
-    fun capture(raw: String, parent: String? = null): JSONObject? {
+    fun capture(raw: String, parent: String? = null, due: String = ""): JSONObject? {
         var text = raw.trim(); if (text.isEmpty()) return null
         val tags = mutableListOf<String>(); val cids = mutableListOf<String>(); var star = false
         val words = text.split(Regex("\\s+")).filter { w ->
@@ -147,7 +166,7 @@ object Store {
         }
         text = words.joinToString(" ").ifEmpty { raw.trim() }
         val p = parent ?: ensureInbox().s("id")
-        val t = newTask(text, p, model().ordEnd(p)).setList("tags", tags).setList("ctx", cids).put("star", star)
+        val t = newTask(text, p, model().ordEnd(p)).setList("tags", tags).setList("ctx", cids).put("star", star).put("due", due)
         putTask(t); return t
     }
 
@@ -232,7 +251,7 @@ object Store {
     fun signOut() {
         val keepUid = uid
         prefs.edit().clear().apply()
-        tasks = HashMap(); ctxs = HashMap(); cfg = JSONObject(); outbox = java.util.concurrent.CopyOnWriteArrayList()
+        tasks = HashMap(); ctxs = HashMap(); views = HashMap(); cfg = JSONObject(); outbox = java.util.concurrent.CopyOnWriteArrayList()
         try { File(app.filesDir, "u_$keepUid").deleteRecursively() } catch (_: Exception) { }
         signedIn.value = false; rev.intValue++
         Platform.afterChange(app)
@@ -296,19 +315,20 @@ object Store {
         syncing.value = true
         try {
             flush()
-            val t = fetchColl(Cfg.C_TASKS); val c = fetchColl(Cfg.C_CTX); val s = fetchColl(Cfg.C_SET)
+            val t = fetchColl(Cfg.C_TASKS); val c = fetchColl(Cfg.C_CTX); val s = fetchColl(Cfg.C_SET); val v = fetchColl(Cfg.C_VIEW)
             withContext(Dispatchers.Main) {
                 // anything changed on the phone while downloading wins until it's sent
-                val nt = HashMap(t); val nc = HashMap(c); var ncfg = s["cfg"] ?: cfg
+                val nt = HashMap(t); val nc = HashMap(c); val nv = HashMap(v); var ncfg = s["cfg"] ?: cfg
                 for (op in outbox) {
                     val d = op.optJSONObject("data"); val id = op.optString("id")
                     when (op.optString("coll")) {
                         Cfg.C_TASKS -> if (d != null) nt[id] = d else nt.remove(id)
                         Cfg.C_CTX -> if (d != null) nc[id] = d else nc.remove(id)
                         Cfg.C_SET -> if (d != null) ncfg = d
+                        Cfg.C_VIEW -> if (d != null) nv[id] = d else nv.remove(id)
                     }
                 }
-                tasks = nt; ctxs = nc; cfg = ncfg
+                tasks = nt; ctxs = nc; views = nv; cfg = ncfg
                 saveLocal(); rev.intValue++
                 lastError.value = ""; lastSync.value = System.currentTimeMillis()
                 Platform.afterChange(app)

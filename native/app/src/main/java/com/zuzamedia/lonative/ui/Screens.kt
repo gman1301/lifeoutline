@@ -501,7 +501,13 @@ fun SettingsScreen() {
                 Column(Modifier.weight(1f)) { Text("Hide Inbox items from To-Do", color = Lo.text); Text("Keep unsorted ideas out of your next actions", color = Lo.muted, fontSize = 12.sp) }
                 Switch(cfg.optBoolean("ibHide", false), { Store.putCfg(cfg.copy().put("ibHide", it)) })
             }
-            Text("Ranking weights are set in the web app and used here too.", color = Lo.muted, fontSize = 12.sp)
+            Text("How To-Do is ranked: importance × urgency × a due-date boost, plus bonuses. Set a weight to 0 to ignore it.", color = Lo.muted, fontSize = 12.sp)
+            CfgSlider("Importance weight", "wi", 3f, 12, cfg) { "×" + fmtW(it) }
+            CfgSlider("Urgency weight", "wu", 3f, 12, cfg) { "×" + fmtW(it) }
+            CfgSlider("Due-date boost", "wd", 3f, 12, cfg) { "×" + fmtW(it) }
+            CfgSlider("Star bonus", "ws", 200f, 20, cfg) { "+" + it.toInt() + "%" }
+            CfgSlider("Flag bonus", "wf", 200f, 20, cfg) { "+" + it.toInt() + "%" }
+            CfgSlider("Goal bonus", "wg", 200f, 20, cfg) { "+" + it.toInt() + "%" }
         }
         Section("Reminders") {
             val exact = Platform.canExact(ctx)
@@ -518,7 +524,7 @@ fun SettingsScreen() {
             Text("• Home-screen widget: long-press your home screen › Widgets › LifeOutline Native.\n• Share any text or link to “Add to LifeOutline Inbox”.\n• Long-press the app icon for Quick add.", color = Lo.muted, fontSize = 13.sp)
         }
         Section("About") {
-            Text("LifeOutline Native " + versionName(ctx) + ". Calendar, Views, Goals, Dashboard, Projects and Review are still in the web app for now — your tasks are the same in both.", color = Lo.muted, fontSize = 13.sp)
+            Text("LifeOutline Native " + versionName(ctx) + ". The table view, templates, multi-select editing, undo, calendar file import/export and backups are in the web app — your tasks are the same in both.", color = Lo.muted, fontSize = 13.sp)
         }
     }
     if (confirmOut) AlertDialog(
@@ -537,5 +543,19 @@ fun Section(title: String, content: @Composable () -> Unit) {
     Column(Modifier.fillMaxWidth().background(Lo.panel, RoundedCornerShape(14.dp)).padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, color = Lo.teal, fontWeight = FontWeight.SemiBold)
         content()
+    }
+}
+
+
+fun fmtW(v: Float): String = ("%.2f".format(java.util.Locale.US, v)).trimEnd('0').trimEnd('.')
+
+@Composable
+fun CfgSlider(label: String, key: String, max: Float, steps: Int, cfg: JSONObject, fmt: (Float) -> String) {
+    val def = if (key in listOf("wi", "wu", "wd")) 1.0 else 0.0
+    var v by remember(cfg.toString(), key) { mutableStateOf(cfg.optDouble(key, def).let { if (it.isNaN()) def else it }.toFloat()) }
+    Column {
+        Text(label + "  " + fmt(v), color = Lo.text, fontSize = 14.sp)
+        androidx.compose.material3.Slider(value = v, onValueChange = { x -> val step = max / steps; v = Math.round(x / step) * step },
+            onValueChangeFinished = { Store.putCfg(Store.cfg.copy().put(key, v.toDouble())) }, valueRange = 0f..max, steps = steps - 1)
     }
 }
