@@ -16,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -139,9 +140,9 @@ fun MoreScreen(m: Model, onPick: (More) -> Unit) {
 
 @Composable
 fun SubHeader(title: String, onBack: () -> Unit, actions: @Composable () -> Unit = {}) {
-    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+    Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
         IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
-        Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, color = Lo.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(title, style = androidx.compose.material3.MaterialTheme.typography.titleLarge, color = Lo.text, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
         actions()
     }
 }
@@ -188,7 +189,7 @@ fun CalendarScreen(m: Model, onOpen: (String) -> Unit) {
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState())) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             listOf("day" to "Today", "7" to "7 days", "14" to "14 days", "month" to "Month").forEach { (k, l) ->
-                FilterChip(selected = mode == k, onClick = {
+                FilterChip(selected = mode == k, border = chipBorder(mode == k), onClick = {
                     mode = k
                     if (k == "day") day = td
                     if (k == "7" || k == "14") { from = td; day = td }
@@ -298,7 +299,7 @@ fun DayList(m: Model, day: String, onOpen: (String) -> Unit) {
 
 @Composable
 fun GroupHead(text: String) {
-    Text(text, color = Lo.teal, fontWeight = FontWeight.SemiBold, fontSize = 13.sp, modifier = Modifier.fillMaxWidth().background(Lo.navy).padding(horizontal = 14.dp, vertical = 8.dp))
+    Text(text, color = Lo.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, modifier = Modifier.fillMaxWidth().background(Lo.navy).padding(horizontal = 18.dp, vertical = 10.dp))
 }
 
 /* ------------------------------------- Projects ------------------------------------ */
@@ -553,7 +554,7 @@ fun ViewResult(m: Model, id: String, onBack: () -> Unit, onOpen: (String) -> Uni
             if (list.isEmpty()) Empty("No tasks match this view.")
             groups.forEach { (label, items) ->
                 if (label.isNotEmpty()) GroupHead("$label · ${items.size}")
-                items.forEach { x -> Box(Modifier.background(Color.Transparent)) { TaskRow(m, x.t, true, onOpen) }; HorizontalDivider(color = Lo.line.copy(alpha = .4f)) }
+                items.forEach { x -> TaskRow(m, x.t, true, onOpen) }
             }
             Spacer(Modifier.height(80.dp))
         }
@@ -570,7 +571,7 @@ fun ViewEditor(m: Model, v0: JSONObject, onDone: () -> Unit) {
     fun upd(f: (JSONObject) -> Unit) { val n = JSONObject(v.toString()); f(n); v = n }
 
     AlertDialog(
-        onDismissRequest = onDone, containerColor = Lo.panel,
+        onDismissRequest = onDone, containerColor = Lo.dialog,
         title = { Text(if (exists) "Edit view" else "New view") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {

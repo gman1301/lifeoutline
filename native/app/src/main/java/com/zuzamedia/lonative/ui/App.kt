@@ -61,6 +61,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.graphics.Color
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -124,34 +126,35 @@ fun MainShell() {
     Scaffold(
         containerColor = Lo.navy,
         topBar = {
-            if (showBar) TopAppBar(
-                title = { Text(tab.label, fontWeight = FontWeight.SemiBold) },
-                actions = {
-                    if (syncing) CircularProgressIndicator(Modifier.size(20.dp).padding(end = 4.dp), strokeWidth = 2.dp, color = Lo.teal)
-                    IconButton(onClick = { scope.launch { Store.sync() } }) { Icon(Icons.Filled.Refresh, "Sync now") }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Lo.navy, titleContentColor = Lo.text, actionIconContentColor = Lo.muted)
-            )
+            if (showBar) Row(Modifier.fillMaxWidth().background(Lo.navy).statusBarsPadding().padding(start = 18.dp, end = 6.dp, top = 10.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(java.time.LocalDate.now().format(java.time.format.DateTimeFormatter.ofPattern("EEEE, MMM d", java.util.Locale.getDefault())), color = Lo.muted, fontSize = 12.sp)
+                    Text(tab.label, style = MaterialTheme.typography.headlineSmall, color = Lo.text)
+                }
+                if (syncing) CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp, color = Lo.blue)
+                IconButton(onClick = { scope.launch { Store.sync() } }) { Icon(Icons.Filled.Refresh, "Sync now", tint = Lo.muted) }
+            }
         },
         bottomBar = {
-            NavigationBar(containerColor = Lo.panel) {
+            Column { HorizontalDivider(color = Lo.line, thickness = 0.5.dp)
+            NavigationBar(containerColor = Lo.navy, tonalElevation = 0.dp) {
                 Tab.entries.forEach { t ->
                     NavigationBarItem(
                         selected = tab == t, onClick = { if (tab == t && t == Tab.More) { sub = null; viewId = null }; tab = t },
                         icon = { Icon(t.icon, t.label) }, label = { Text(t.label, fontSize = 11.sp) },
-                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Lo.text, selectedTextColor = Lo.text, indicatorColor = Lo.blue, unselectedIconColor = Lo.muted, unselectedTextColor = Lo.muted)
+                        colors = NavigationBarItemDefaults.colors(selectedIconColor = Lo.blue, selectedTextColor = Lo.blue, indicatorColor = Color.Transparent, unselectedIconColor = Lo.muted, unselectedTextColor = Lo.muted)
                     )
                 }
-            }
+            } }
         },
         floatingActionButton = {
             if (tab != Tab.More || sub == More.Projects || sub == More.Dashboard)
-                FloatingActionButton(onClick = { capture = "" }, containerColor = Lo.blue, contentColor = Lo.text) { Icon(Icons.Filled.Add, "Quick add") }
+                FloatingActionButton(onClick = { capture = "" }, containerColor = Lo.blue, contentColor = Lo.onAccent, shape = androidx.compose.foundation.shape.CircleShape) { Icon(Icons.Filled.Add, "Quick add", modifier = Modifier.size(28.dp)) }
         },
         snackbarHost = { SnackbarHost(snack) }
     ) { pad ->
         Column(Modifier.padding(pad).fillMaxSize()) {
-            if (err.isNotEmpty()) Text(err, color = Lo.navy, fontSize = 12.sp, modifier = Modifier.fillMaxWidth().background(Lo.yellow).padding(horizontal = 12.dp, vertical = 6.dp))
+            if (err.isNotEmpty()) Text(err, color = Color(0xFF5A3B00), fontSize = 12.sp, modifier = Modifier.fillMaxWidth().background(Lo.yellow).padding(horizontal = 12.dp, vertical = 6.dp))
             when (tab) {
                 Tab.Inbox -> InboxScreen(model, onOpen = { openId = it })
                 Tab.Todo -> TodoScreen(model, onOpen = { openId = it })
@@ -191,7 +194,7 @@ fun CaptureDialog(initial: String, onDismiss: () -> Unit, onAdd: (String, Boolea
     LaunchedEffect(Unit) { try { fr.requestFocus() } catch (_: Exception) { } }
     AlertDialog(
         onDismissRequest = onDismiss,
-        containerColor = Lo.panel,
+        containerColor = Lo.dialog,
         title = { Text("Add to Inbox") },
         text = {
             Column {
@@ -235,12 +238,12 @@ fun SignInScreen() {
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Lo.navy).statusBarsPadding().imePadding(), contentAlignment = Alignment.Center) {
+    Box(Modifier.fillMaxSize().background(Lo.panel).statusBarsPadding().imePadding(), contentAlignment = Alignment.Center) {
         Column(
-            Modifier.padding(24.dp).width(420.dp).background(Lo.panel, RoundedCornerShape(18.dp)).padding(22.dp).verticalScroll(rememberScrollState()),
+            Modifier.padding(24.dp).width(420.dp).background(Lo.navy, RoundedCornerShape(18.dp)).padding(22.dp).verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Text("LifeOutline", fontSize = 26.sp, fontWeight = FontWeight.Bold, color = Lo.text)
+            Text("LifeOutline", style = MaterialTheme.typography.headlineSmall, color = Lo.text)
             Text("Sign in to see the same tasks as on the web.", color = Lo.muted)
             if (err.isNotEmpty() && msg.isEmpty()) Text(err, color = Lo.yellow, fontSize = 13.sp)
             when (step) {

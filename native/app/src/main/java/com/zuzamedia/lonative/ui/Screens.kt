@@ -5,6 +5,10 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -108,25 +112,40 @@ fun Badge(text: String, color: Color = Lo.muted, bg: Color = Lo.raised) {
 @Composable
 fun TaskMeta(m: Model, t: JSONObject, showPath: Boolean) {
     val c = m.calc[t.s("id")] ?: return
-    val bits = mutableListOf<@Composable () -> Unit>()
-    if (c.due.isNotEmpty() && !t.b("done")) {
-        val d = dayDiff(c.due)
-        bits.add { Badge(dueLabel(c.due), color = if (d < 0) Lo.text else if (d == 0L) Lo.navy else Lo.muted, bg = if (d < 0) Lo.red else if (d == 0L) Lo.yellow else Lo.raised) }
+    val bits = mutableListOf<String>()
+    if (showPath && c.path.isNotEmpty()) bits.add(c.path.last())
+    for (cid in c.ctx) m.ctxs[cid]?.let { bits.add(it.s("name")) }
+    for (tag in t.list("tags")) bits.add("#$tag")
+    val rem = t.s("rem").isNotEmpty() && !t.b("done")
+    if (bits.isEmpty() && !rem) return
+    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 1.dp)) {
+        if (rem) { Icon(Icons.Filled.Notifications, null, Modifier.size(12.dp), tint = Lo.muted); Spacer(Modifier.width(3.dp)) }
+        Text(bits.joinToString("  ·  ").ifEmpty { prettyReminder(t.s("rem")) }, color = Lo.muted, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
-    if (t.s("rem").isNotEmpty() && !t.b("done")) bits.add { Row(verticalAlignment = Alignment.CenterVertically) { Icon(Icons.Filled.Notifications, null, Modifier.size(12.dp), tint = Lo.muted); Text(prettyReminder(t.s("rem")), color = Lo.muted, fontSize = 11.sp) } }
-    for (cid in c.ctx) m.ctxs[cid]?.let { ctx -> bits.add { Badge(ctx.s("name"), color = Lo.teal) } }
-    for (tag in t.list("tags")) bits.add { Badge("#$tag") }
-    if (showPath && c.path.isNotEmpty()) bits.add { Text(c.path.joinToString(" › "), color = Lo.muted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
-    if (bits.isEmpty()) return
-    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp).horizontalScroll(rememberScrollState())) { bits.forEach { it() } }
+}
+
+/** Priority colour, TickTick-style: high red, medium amber, low blue, none grey. */
+fun prioColor(imp: Double): Color = when { imp >= 150 -> Lo.red; imp >= 115 -> Lo.yellow; imp <= 70 -> Lo.blue; else -> Lo.muted }
+
+@Composable
+fun DoneBox(t: JSONObject, imp: Double = t.d("imp", 100.0)) {
+    val col = prioColor(imp); val done = t.b("done")
+    Box(Modifier.size(44.dp).clickable(interactionSource = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, indication = null) { Store.toggleDone(t.s("id")) }, contentAlignment = Alignment.Center) {
+        Box(Modifier.size(19.dp).clip(RoundedCornerShape(5.dp))
+            .background(if (done) Lo.muted.copy(alpha = .55f) else if (col == Lo.muted) Color.Transparent else col.copy(alpha = .10f))
+            .border(1.6.dp, if (done) Color.Transparent else col, RoundedCornerShape(5.dp)), contentAlignment = Alignment.Center) {
+            if (done) Icon(Icons.Filled.Check, "Done", tint = Color.White, modifier = Modifier.size(14.dp))
+        }
+    }
 }
 
 @Composable
-fun DoneBox(t: JSONObject) {
-    Checkbox(
-        checked = t.b("done"), onCheckedChange = { Store.toggleDone(t.s("id")) },
-        colors = CheckboxDefaults.colors(checkedColor = Lo.teal, uncheckedColor = Lo.muted, checkmarkColor = Lo.navy)
-    )
+fun DueText(m: Model, t: JSONObject) {
+    val c = m.calc[t.s("id")] ?: return
+    if (c.due.isEmpty() || t.b("done")) return
+    val d = dayDiff(c.due)
+    Text(dueLabel(c.due).removePrefix("Overdue ").let { if (d < 0) com.zuzamedia.lonative.prettyDate(c.due) else it }, fontSize = 12.sp,
+        color = if (d < 0) Lo.red else if (d <= 1) Lo.blue else Lo.muted, modifier = Modifier.padding(start = 8.dp))
 }
 
 @Composable
@@ -139,8 +158,8 @@ fun titleColor(m: Model, t: JSONObject): Color = when {
 
 @Composable
 fun TaskRow(m: Model, t: JSONObject, showPath: Boolean, onOpen: (String) -> Unit) {
-    Row(Modifier.fillMaxWidth().combinedClickableCompat { onOpen(t.s("id")) }.padding(start = 4.dp, end = 12.dp, top = 4.dp, bottom = 4.dp), verticalAlignment = Alignment.CenterVertically) {
-        DoneBox(t)
+    Row(Modifier.fillMaxWidth().combinedClickableCompat { onOpen(t.s("id")) }.padding(start = 6.dp, end = 16.dp, top = 6.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        DoneBox(t, m.calc[t.s("id")]?.imp ?: 100.0)
         Column(Modifier.weight(1f)) {
             Text(
                 t.s("title").ifEmpty { "Untitled" }, color = titleColor(m, t), fontSize = 16.sp,
@@ -148,8 +167,9 @@ fun TaskRow(m: Model, t: JSONObject, showPath: Boolean, onOpen: (String) -> Unit
             )
             TaskMeta(m, t, showPath)
         }
-        if (t.b("star")) Icon(Icons.Filled.Star, "Starred", tint = Lo.yellow, modifier = Modifier.size(18.dp))
-        if (t.b("flag")) Icon(Icons.Filled.Flag, "Flagged", tint = Lo.red, modifier = Modifier.size(18.dp))
+        if (t.b("flag")) Icon(Icons.Filled.Flag, "Flagged", tint = Lo.red, modifier = Modifier.padding(start = 6.dp).size(15.dp))
+        if (t.b("star")) Icon(Icons.Filled.Star, "Starred", tint = Lo.yellow, modifier = Modifier.padding(start = 6.dp).size(15.dp))
+        DueText(m, t)
     }
 }
 
@@ -169,9 +189,10 @@ fun InboxScreen(m: Model, onOpen: (String) -> Unit) {
     val ib = m.inbox()
     val items = if (ib == null) emptyList() else m.kidsOf(ib.s("id"))
     Column(Modifier.fillMaxSize()) {
-        OutlinedTextField(
-            value = text, onValueChange = { text = it }, modifier = Modifier.fillMaxWidth().padding(12.dp),
-            placeholder = { Text("Capture something…  (@context #tag !)") }, singleLine = true,
+        androidx.compose.material3.TextField(
+            value = text, onValueChange = { text = it }, modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 8.dp),
+            placeholder = { Text("+ Add task to Inbox", color = Lo.muted) }, singleLine = true, shape = RoundedCornerShape(10.dp),
+            colors = androidx.compose.material3.TextFieldDefaults.colors(focusedContainerColor = Lo.panel, unfocusedContainerColor = Lo.panel, focusedIndicatorColor = Color.Transparent, unfocusedIndicatorColor = Color.Transparent),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { if (text.isNotBlank()) { Store.capture(text); text = "" } }),
             trailingIcon = { IconButton(onClick = { if (text.isNotBlank()) { Store.capture(text); text = "" } }) { Icon(Icons.Filled.Add, "Add") } }
@@ -180,7 +201,6 @@ fun InboxScreen(m: Model, onOpen: (String) -> Unit) {
         LazyColumn(Modifier.fillMaxSize()) {
             items(items, key = { it.s("id") }) { t ->
                 TaskRow(m, t, false, onOpen)
-                HorizontalDivider(color = Lo.line.copy(alpha = .5f))
             }
         }
     }
@@ -196,30 +216,44 @@ fun TodoScreen(m: Model, onOpen: (String) -> Unit) {
     val usedCtx = m.ctxs.values.sortedBy { it.s("name").lowercase() }
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 10.dp, vertical = 4.dp), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = filter.isEmpty(), onClick = { filter = emptySet() }, label = { Text("All") }, colors = chipColors())
+            FilterChip(selected = filter.isEmpty(), border = chipBorder(filter.isEmpty()), onClick = { filter = emptySet() }, label = { Text("All") }, colors = chipColors())
             for (c in usedCtx) {
                 val id = c.s("id"); val closed = !m.ctxOpen(c)
-                FilterChip(selected = id in filter, onClick = { filter = if (id in filter) filter - id else filter + id },
+                FilterChip(selected = id in filter, border = chipBorder(id in filter), onClick = { filter = if (id in filter) filter - id else filter + id },
                     label = { Text(c.s("name") + if (closed) " (closed)" else "") }, colors = chipColors())
             }
-            FilterChip(selected = future, onClick = { future = !future }, label = { Text("Show upcoming") }, colors = chipColors())
+            FilterChip(selected = future, border = chipBorder(future), onClick = { future = !future }, label = { Text("Show upcoming") }, colors = chipColors())
         }
-        val open = list.count { !it.t.b("done") }
-        Text("$open next action" + (if (open == 1) "" else "s") + " · ranked by importance, urgency and due date", color = Lo.muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 14.dp, vertical = 2.dp))
-        if (list.isEmpty()) Empty("Nothing to do right now.")
+        val openItems = list.filter { !it.t.b("done") }
+        val doneItems = list.filter { it.t.b("done") }
+        var showDone by rememberSaveable { mutableStateOf(false) }
+        Text("${openItems.size} next action" + (if (openItems.size == 1) "" else "s") + " · ranked", color = Lo.muted, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 18.dp, vertical = 4.dp))
+        if (list.isEmpty()) Empty("All clear. Nothing needs doing right now.")
         LazyColumn(Modifier.fillMaxSize()) {
-            items(list, key = { it.t.s("id") }) { item ->
-                Box(Modifier.graphicsLayer { alpha = if (item.future) .55f else 1f }) { TaskRow(m, item.t, true, onOpen) }
-                HorizontalDivider(color = Lo.line.copy(alpha = .5f))
+            items(openItems, key = { it.t.s("id") }) { item ->
+                Box(Modifier.graphicsLayer { alpha = if (item.future) .5f else 1f }) { TaskRow(m, item.t, true, onOpen) }
             }
+            if (doneItems.isNotEmpty()) item(key = "_done") {
+                Row(Modifier.fillMaxWidth().clickable { showDone = !showDone }.padding(horizontal = 18.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Completed", color = Lo.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                    Text("  ${doneItems.size}", color = Lo.muted, fontSize = 13.sp)
+                    Spacer(Modifier.weight(1f))
+                    Icon(if (showDone) Icons.Filled.ExpandMore else Icons.Filled.ChevronRight, null, tint = Lo.muted, modifier = Modifier.size(18.dp))
+                }
+            }
+            if (showDone) items(doneItems, key = { "d" + it.t.s("id") }) { item -> TaskRow(m, item.t, true, onOpen) }
+            item { Spacer(Modifier.height(96.dp)) }
         }
     }
 }
 
 @Composable
 fun chipColors() = FilterChipDefaults.filterChipColors(
-    containerColor = Lo.panel, labelColor = Lo.muted, selectedContainerColor = Lo.blue, selectedLabelColor = Lo.text
+    containerColor = Lo.dialog, labelColor = Lo.muted, selectedContainerColor = Lo.tint, selectedLabelColor = Lo.blue
 )
+
+@Composable
+fun chipBorder(selected: Boolean) = FilterChipDefaults.filterChipBorder(enabled = true, selected = selected, borderColor = Color.Transparent, selectedBorderColor = Color.Transparent)
 
 /* ------------------------------------- Outline -------------------------------------- */
 
@@ -374,7 +408,7 @@ fun OutlineScreen(m: Model, onOpen: (String) -> Unit) {
             if (!keep) adding = null
         }
         AlertDialog(
-            onDismissRequest = { adding = null }, containerColor = Lo.panel,
+            onDismissRequest = { adding = null }, containerColor = Lo.dialog,
             title = { Text(if (parent == null) "New task" else "New task in “" + (m.tasks[parent]?.s("title") ?: "") + "”") },
             text = { OutlinedTextField(text, { text = it }, singleLine = true, modifier = Modifier.fillMaxWidth(), placeholder = { Text("Title") },
                 keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done), keyboardActions = KeyboardActions(onDone = { add(true) })) },
@@ -389,7 +423,7 @@ fun OutlineScreen(m: Model, onOpen: (String) -> Unit) {
 fun DeleteDialog(m: Model, id: String, onDone: () -> Unit, afterDelete: () -> Unit = {}) {
     val n = m.descendants(id).size
     AlertDialog(
-        onDismissRequest = onDone, containerColor = Lo.panel,
+        onDismissRequest = onDone, containerColor = Lo.dialog,
         title = { Text("Delete “" + (m.tasks[id]?.s("title")?.ifEmpty { "Untitled" } ?: "") + "”?") },
         text = { Text(if (n > 0) "This also deletes its $n subtask" + (if (n > 1) "s" else "") + ". The web app's daily backups can bring it back." else "The web app's daily backups can bring it back.") },
         confirmButton = { Button(onClick = { Store.deleteTasks(listOf(id) + m.descendants(id)); onDone(); afterDelete() }) { Text("Delete") } },
@@ -437,7 +471,7 @@ fun ContextDialog(c0: JSONObject, onDone: () -> Unit) {
     var confirmDel by remember { mutableStateOf(false) }
     val isNew = c0.s("id").isEmpty()
     AlertDialog(
-        onDismissRequest = onDone, containerColor = Lo.panel,
+        onDismissRequest = onDone, containerColor = Lo.dialog,
         title = { Text(if (isNew) "New context" else "Edit context") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -446,7 +480,7 @@ fun ContextDialog(c0: JSONObject, onDone: () -> Unit) {
                 if (sched) {
                     Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         DAY_NAMES.forEachIndexed { i, dn -> val k = i.toString()
-                            FilterChip(selected = k in days, onClick = { days = if (k in days) days - k else days + k }, label = { Text(dn) }, colors = chipColors()) }
+                            FilterChip(selected = k in days, border = chipBorder(k in days), onClick = { days = if (k in days) days - k else days + k }, label = { Text(dn) }, colors = chipColors()) }
                     }
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         OutlinedTextField(from, { from = it }, label = { Text("From (HH:MM)") }, singleLine = true, modifier = Modifier.weight(1f))
@@ -528,7 +562,7 @@ fun SettingsScreen() {
         }
     }
     if (confirmOut) AlertDialog(
-        onDismissRequest = { confirmOut = false }, containerColor = Lo.panel,
+        onDismissRequest = { confirmOut = false }, containerColor = Lo.dialog,
         title = { Text("Sign out?") },
         text = { Text(if (Store.pendingCount() > 0) "${Store.pendingCount()} change(s) haven't uploaded yet and will be lost. Sync first if you're online." else "Your tasks stay safe in your account.") },
         confirmButton = { Button(onClick = { confirmOut = false; Store.signOut() }) { Text("Sign out") } },

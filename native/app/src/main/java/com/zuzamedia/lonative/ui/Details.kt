@@ -185,7 +185,7 @@ fun TaskDetails(m: Model, id: String, onClose: () -> Unit, onOpen: (String) -> U
                     Toggle("Count from when I finish it", t.b("rafter")) { v -> save { it.put("rafter", v) } }
                     if (t.s("ru") == "w" && !t.b("rafter")) FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                         DAY_NAMES.forEachIndexed { i, dn -> val k = i.toString(); val on = t.list("rdays").contains(k)
-                            FilterChip(selected = on, onClick = { save { it.setList("rdays", if (on) it.list("rdays") - k else it.list("rdays") + k) } }, label = { Text(dn) }, colors = chipColors()) }
+                            FilterChip(selected = on, border = chipBorder(on), onClick = { save { it.setList("rdays", if (on) it.list("rdays") - k else it.list("rdays") + k) } }, label = { Text(dn) }, colors = chipColors()) }
                     }
                     if (t.s("ru") == "m" && !t.b("rafter")) Toggle("Same weekday of the month (e.g. 2nd Tuesday)", t.s("rmon") == "nth") { v -> save { it.put("rmon", if (v) "nth" else "date") } }
                     Text(repeatText(t) + if (t.s("due").isEmpty() && t.s("start").isEmpty()) " — set a due date so it knows where to start" else "", color = Lo.muted, fontSize = 12.sp)
@@ -202,7 +202,7 @@ fun TaskDetails(m: Model, id: String, onClose: () -> Unit, onOpen: (String) -> U
             Sec("Contexts & tags", open) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     m.ctxs.values.sortedBy { it.s("name").lowercase() }.forEach { cx -> val cid = cx.s("id"); val on = t.list("ctx").contains(cid)
-                        FilterChip(selected = on, onClick = { save { it.setList("ctx", if (on) it.list("ctx") - cid else it.list("ctx") + cid) } }, label = { Text(cx.s("name")) }, colors = chipColors()) }
+                        FilterChip(selected = on, border = chipBorder(on), onClick = { save { it.setList("ctx", if (on) it.list("ctx") - cid else it.list("ctx") + cid) } }, label = { Text(cx.s("name")) }, colors = chipColors()) }
                 }
                 if (m.ctxs.isEmpty()) Text("No contexts yet — add them in the Contexts tab, or type @name when capturing.", color = Lo.muted, fontSize = 12.sp)
                 if (c != null && c.inherited) Text("Using its parent's contexts: " + c.ctx.mapNotNull { m.ctxs[it]?.s("name") }.joinToString(", "), color = Lo.muted, fontSize = 12.sp)
@@ -316,7 +316,7 @@ fun TaskPicker(m: Model, title: String, exclude: Set<String>, allowTop: Boolean,
     }
     val shown = all.filter { (t, _) -> t.s("id") !in exclude && !t.b("done") && (q.isBlank() || t.s("title").contains(q, true)) }
     AlertDialog(
-        onDismissRequest = onDismiss, containerColor = Lo.panel,
+        onDismissRequest = onDismiss, containerColor = Lo.dialog,
         title = { Text(title) },
         text = {
             Column {
